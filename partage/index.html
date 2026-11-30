@@ -184,7 +184,7 @@ th .res { justify-content: flex-end; }
       <details class="explication carte" style="margin-top:14px">
         <summary>Comment c'est réparti ?</summary>
         <p>Pour chaque ressource, chaque personne présente reçoit sa part entière (quantité ÷ nombre de présents).
-        Le reste va à ceux qui ont <b>le moins profité des restes jusqu'ici</b> ; à égalité, on suit l'ordre du groupe.
+        Le reste va à ceux qui ont <b>le moins profité des restes jusqu'ici</b> pour cette ressource ; à égalité, à celui qui en a le moins profité toutes ressources confondues, puis on suit l'ordre du groupe.
         Avec toujours les mêmes présents, ça tourne 1 → 2 → 3 → 1… Une absence ne compte ni pour ni contre :
         on n'est comparé que sur les sessions où on était là. La ligne « Prochain reste » indique qui le recevra
         si tout le monde est présent.</p>
@@ -399,9 +399,11 @@ function afficherTableau() {
   if (!G.membres.length) { $("#t-cumuls").innerHTML = ""; return; }
   const membres = [...G.membres].sort((a, b) => (b.actif - a.actif) || (a.ordre - b.ordre));
   const total = c => G.membres.reduce((s, m) => s + (m.totaux[c] || 0), 0);
-  // prochain reste : membre actif au plus petit solde, égalité = ordre
+  // prochain reste : membre actif au plus petit solde, égalité = solde global puis ordre
+  const glob = m => Object.values(m.soldes).reduce((x, y) => x + Number(y), 0);
   const prochain = c => [...G.membres].filter(m => m.actif)
-    .sort((a, b) => (Math.round(((a.soldes[c] || 0) - (b.soldes[c] || 0)) * 1e6)) || (a.ordre - b.ordre) || (a.id - b.id))[0];
+    .sort((a, b) => (Math.round(((a.soldes[c] || 0) - (b.soldes[c] || 0)) * 1e6)) ||
+      (Math.round((glob(a) - glob(b)) * 1e6)) || (a.ordre - b.ordre) || (a.id - b.id))[0];
   $("#t-cumuls").innerHTML = `
     <thead><tr><th>Membre</th><th class="n">Sessions</th>${cols.map(r => `<th class="n"><span class="res">${icone(r)}${esc(r.nom)}</span></th>`).join("")}</tr></thead>
     <tbody>${membres.map(m => `<tr class="${m.actif ? "" : "inactif"}"><td><b>${esc(m.nom)}</b>${m.actif ? "" : ' <span class="puce p-doux">inactif</span>'}</td>

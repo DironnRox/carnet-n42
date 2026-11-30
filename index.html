@@ -628,7 +628,8 @@ function ficheObjet(id) {
   const tuile = (l, v) => `<div class="tuile"><small>${t(l)}</small><b>${v}</b></div>`;
   const uniques = {};
   for (const a of anns) { const k = a.obs.aid + "|" + a.sig; if (!uniques[k] || uniques[k].obs.t < a.obs.t) uniques[k] = a; }
-  const liste = Object.values(uniques).sort((a, b) => (ACTUELS.has(b.obs.id) - ACTUELS.has(a.obs.id)) || (a.prix - b.prix));
+  // historique de l'objet : du plus recent au plus ancien (date de la derniere observation de l'annonce)
+  const liste = Object.values(uniques).sort((a, b) => (b.obs.t - a.obs.t) || (a.prix - b.prix));
   $("#o-contenu").innerHTML = `<div class="fiche-tete">${icone(id, true)}<h2>${echap(nomObjet(id))}${slots(id)}</h2><span class="meta">${echap(libSousType(id) || t("g_" + groupeObjet(id)))} · ${t("annonces_suivies", liste.length)}</span></div>
     <div class="tuiles">${tuile("t_vente", actuels.length)}${tuile("t_moins_cher", prixAct.length ? court(Math.min(...prixAct)) + " z" : "—")}
       ${tuile("t_mediane", court(mediane(tous)) + " z")}${tuile("t_fourchette", court(Math.min(...tous)) + " – " + court(Math.max(...tous)))}${tuile("t_ventes", nbVentes)}</div>

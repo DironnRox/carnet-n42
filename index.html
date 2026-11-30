@@ -64,6 +64,7 @@ input[type=number] { width: 84px; }
 .bouton { border: 0; background: var(--accent); color: #fff; border-radius: 9px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
 .bouton.discret { background: var(--surface-2); color: var(--texte); border: 1px solid var(--ligne); }
 .lien { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; font-weight: 600; }
+.lien.vendeur { font-weight: 500; font-size: 12.5px; color: var(--doux); }
 .lien:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- etiquettes ---- */
@@ -239,6 +240,8 @@ select { max-width: 100%; }
         </div>
         <div><label class="titre" for="r-nom" data-t="objet"></label><input id="r-nom" type="search" list="noms" data-tp="nom_vide"></div>
         <datalist id="noms"></datalist>
+        <div><label class="titre" for="r-vendeur" data-t="vendeur"></label><input id="r-vendeur" type="search" list="vendeurs" data-tp="vendeur_vide"></div>
+        <datalist id="vendeurs"></datalist>
         <div class="bloc" id="bloc-sous"><label class="titre" for="r-sous" data-t="sous_type"></label><select id="r-sous"></select></div>
         <div class="deux">
           <div><label class="titre" for="r-raff" data-t="raff_min"></label><input id="r-raff" type="number" min="0" max="20" value="0"></div>
@@ -299,6 +302,8 @@ const T = {
   lien_copie: ["Link copied: paste it to share this search.", "Lien copié : colle-le pour partager cette recherche."],
   commune: ["Shared with the group", "Commune au groupe"], supprimer: ["Delete", "Supprimer"],
   objet: ["Item", "Objet"], nom_vide: ["Name (empty = all)", "Nom (vide = tous)"],
+  vendeur: ["Vendor / shop", "Vendeur / shop"], vendeur_vide: ["Character or shop name", "Perso ou titre du shop"],
+  voir_vendeur: ["All items from {0}", "Tous les objets de {0}"],
   categorie: ["Category", "Catégorie"], toutes_cat: ["All categories", "Toutes les catégories"], tous_types: ["All types", "Tous les types"],
   g_arme: ["Weapons", "Armes"], g_armure: ["Armors", "Armures"], g_tete: ["Headgears", "Couvre-chefs"], g_cape: ["Garments", "Capes"],
   g_chaussures: ["Shoes", "Chaussures"], g_bouclier: ["Shields", "Boucliers"], g_accessoire: ["Accessories", "Accessoires"],
@@ -389,8 +394,9 @@ function lirePrix(s) {
 }
 
 // ---------- donnees ----------
-let OBS = {}, ANN = [], ACTUELS = new Set(), VENDUS = new Set(), PERIODE = {}, DERNIERE_LECTURE = {};
+let VENDEURS = {}, OBS = {}, ANN = [], ACTUELS = new Set(), VENDUS = new Set(), PERIODE = {}, DERNIERE_LECTURE = {};
 function preparer() {
+  VENDEURS = D.vendeurs || {};          // aid -> nom du personnage (absent pour les shops pas encore nommes)
   for (const [id, aid, ts, titre, x, y, special] of D.observations) {
     OBS[id] = { id, aid, t: ts, titre, special, x, y };
     DERNIERE_LECTURE[aid] = Math.max(DERNIERE_LECTURE[aid] || 0, ts);
@@ -436,16 +442,16 @@ function affixes(a, surligner = []) {
 }
 
 // ---------- etat de la recherche (serialisable : lien partageable et recherches enregistrees) ----------
-const ETAT_VIDE = { nom: "", groupe: "", sous: "", raff: 0, slots: "", pmin: "", pmax: "", filtres: [], actuel: true, mode: "objet", tri: "prix" };
+const ETAT_VIDE = { nom: "", vendeur: "", groupe: "", sous: "", raff: 0, slots: "", pmin: "", pmax: "", filtres: [], actuel: true, mode: "objet", tri: "prix" };
 let S = JSON.parse(JSON.stringify(ETAT_VIDE));
 const deplies = new Set();
 function lireFormulaire() {
-  S.nom = $("#r-nom").value.trim(); S.sous = $("#r-sous").value;          // S.groupe : pastilles de categorie
+  S.nom = $("#r-nom").value.trim(); S.vendeur = $("#r-vendeur").value.trim(); S.sous = $("#r-sous").value;          // S.groupe : pastilles de categorie
   S.raff = +$("#r-raff").value || 0; S.slots = $("#r-slots").value; S.pmin = $("#r-pmin").value.trim(); S.pmax = $("#r-pmax").value.trim();
   S.actuel = $("#r-actuel").checked; S.tri = $("#r-tri").value;
 }
 function ecrireFormulaire() {
-  $("#r-nom").value = S.nom; remplirCategories(); remplirSousTypes(); $("#r-sous").value = S.sous;
+  $("#r-nom").value = S.nom; $("#r-vendeur").value = S.vendeur || ""; remplirCategories(); remplirSousTypes(); $("#r-sous").value = S.sous;
   $("#r-raff").value = S.raff; $("#r-slots").value = S.slots; $("#r-pmin").value = S.pmin; $("#r-pmax").value = S.pmax;
   $("#r-actuel").checked = S.actuel; $("#r-tri").value = S.tri;
   document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("actif", b.dataset.mode === S.mode));
@@ -531,8 +537,9 @@ function chargerRecherche(s) { S = Object.assign(JSON.parse(JSON.stringify(ETAT_
 function rechercher() {
   lireFormulaire();
   history.replaceState(null, "", "#r=" + encoder(S));
-  const nom = S.nom.toLowerCase(), pmin = lirePrix(S.pmin), pmax = lirePrix(S.pmax), types = S.filtres.map(f => typeOption(f.id));
+  const nom = S.nom.toLowerCase(), vend = (S.vendeur || "").toLowerCase(), pmin = lirePrix(S.pmin), pmax = lirePrix(S.pmax), types = S.filtres.map(f => typeOption(f.id));
   const res = ANN.filter(a => (!nom || nomObjet(a.objet).toLowerCase().includes(nom))
+    && (!vend || nomVendeur(a.obs).toLowerCase().includes(vend) || (a.obs.titre || "").toLowerCase().includes(vend))
     && (!S.groupe || groupeObjet(a.objet) === S.groupe) && (!S.sous || sousType(a.objet) === S.sous)
     && a.raff >= S.raff && (!S.slots || slotsObjet(a.objet) >= +S.slots)
     && (pmin == null || a.prix >= pmin) && (pmax == null || a.prix <= pmax)
@@ -587,6 +594,10 @@ function jamaisVus(nom) {
   return `<br><span class="jamais">${t("jamais_vus", liens)}</span>`;
 }
 // pastille de position d'un shop (clic = plan du market)
+// shop = titre + nom du personnage (clic sur le nom = tous ses objets)
+const nomVendeur = obs => VENDEURS[obs.aid] || "";
+const shop = obs => `<span class="meta">${echap(obs.titre)}</span>` + (nomVendeur(obs)
+  ? ` <button class="lien vendeur" data-vendeur="${echap(nomVendeur(obs))}" title="${echap(t("voir_vendeur", nomVendeur(obs)))}">👤 ${echap(nomVendeur(obs))}</button>` : "");
 const pin = obs => obs.x ? `<button class="pin" data-plan="${obs.id}" title="${t("position")}">📍 ${obs.x}, ${obs.y}</button>` : "";
 const PLAN = { x0: 118, x1: 208, y0: 104, y1: 184 };      // cases couvertes par plan_market.png (outils/plan_site.py)
 function ouvrirPlan(obsId) {
@@ -603,7 +614,7 @@ function ouvrirPlan(obsId) {
 function carteAnnonce(a, types, complet) {
   const corps = `<div>${complet ? nomComplet(a) : `<span class="nom-objet">${a.raff ? `<span class="raff">+${a.raff}</span>` : ""}${a.q > 1 ? `<span class="qte">× ${nombre(a.q)}</span>` : ""}</span>`}${affixes(a, types)}</div>
     <div class="prix">${z(a.prix)}</div>
-    <div class="bas">${statut(a)}<span class="meta">${echap(a.obs.titre)}</span>${pin(a.obs)}<span class="meta">${vue(a)}</span></div>`;
+    <div class="bas">${statut(a)}<span>${shop(a.obs)}</span>${pin(a.obs)}<span class="meta">${vue(a)}</span></div>`;
   return complet ? `<div class="resultat">${corps}</div>` : `<div class="annonce">${corps}</div>`;
 }
 
@@ -635,7 +646,7 @@ function ficheObjet(id) {
       ${tuile("t_mediane", court(mediane(tous)) + " z")}${tuile("t_fourchette", court(Math.min(...tous)) + " – " + court(Math.max(...tous)))}${tuile("t_ventes", nbVentes)}</div>
     <div class="graph"><canvas id="o-graph"></canvas></div>
     <table><tr><th>${t("c_objet")}</th><th style="text-align:right">${t("c_prix")}</th><th>Shop</th><th>${t("c_presence")}</th><th>${t("c_statut")}</th></tr>${liste.map(a =>
-      `<tr><td>${nomComplet(a, false)}${affixes(a)}</td><td class="prix">${z(a.prix)}</td><td>${echap(a.obs.titre)}<div>${pin(a.obs)}</div></td><td class="meta">${vue(a)}</td><td>${statut(a)}</td></tr>`).join("")}</table>`;
+      `<tr><td>${nomComplet(a, false)}${affixes(a)}</td><td class="prix">${z(a.prix)}</td><td>${shop(a.obs)}<div>${pin(a.obs)}</div></td><td class="meta">${vue(a)}</td><td>${statut(a)}</td></tr>`).join("")}</table>`;
   const css = getComputedStyle(document.documentElement), c = n => css.getPropertyValue(n).trim();
   Chart.defaults.font.family = "Inter, system-ui, sans-serif";
   if (graphique) graphique.destroy();
@@ -709,6 +720,7 @@ function entete() {
     .map(([n, l]) => `<div class="stat"><b>${nombre(n)}</b><small>${t(l)}</small></div>`).join("");
   // autocompletion : objets vus + tous les objets echangeables du catalogue
   const ids = [...new Set([...ANN.map(a => a.objet), ...Object.keys(D.catalogue || {}).map(Number)])];
+  $("#vendeurs").innerHTML = [...new Set(Object.values(VENDEURS))].sort((a, b) => a.localeCompare(b, LOCALE())).map(n => `<option value="${echap(n)}">`).join("");
   $("#noms").innerHTML = [...new Set(ids.map(nomObjet))].sort((a, b) => a.localeCompare(b, LOCALE())).map(n => `<option value="${echap(n)}">`).join("");
 }
 
@@ -716,6 +728,7 @@ function entete() {
 document.body.addEventListener("click", e => {
   const o = e.target.closest("[data-objet]"); if (o) { ficheObjet(+o.dataset.objet); return; }
   const g = e.target.closest("[data-groupe]"); if (g) { choisirGroupe(g.dataset.groupe); return; }
+  const v = e.target.closest("[data-vendeur]"); if (v) { chargerRecherche(Object.assign(JSON.parse(JSON.stringify(ETAT_VIDE)), { vendeur: v.dataset.vendeur, actuel: S.actuel, mode: "annonce", tri: "recent" })); montrer("market"); return; }
   const p = e.target.closest("[data-plan]"); if (p) { ouvrirPlan(+p.dataset.plan); return; }
   if (e.target.id === "plan" || e.target.id === "plan-fermer") { $("#plan").classList.remove("ouvert"); return; }
   const d = e.target.closest("[data-deplier]"); if (d) { const id = +d.dataset.deplier; deplies.has(id) ? deplies.delete(id) : deplies.add(id); rechercher(); return; }
@@ -725,7 +738,7 @@ document.body.addEventListener("click", e => {
   const m = e.target.closest("[data-mode]"); if (m) { S.mode = m.dataset.mode; document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("actif", b === m)); rechercher(); return; }
   const pe = e.target.closest("[data-periode]"); if (pe) { periodeC = +pe.dataset.periode; try { localStorage.setItem("periode", periodeC); } catch (e) {} pageContrib(); return; }
 });
-["#r-nom", "#r-raff", "#r-pmin", "#r-pmax"].forEach(s => $(s).addEventListener("input", rechercher));
+["#r-nom", "#r-vendeur", "#r-raff", "#r-pmin", "#r-pmax"].forEach(s => $(s).addEventListener("input", rechercher));
 ["#r-slots", "#r-actuel", "#r-tri", "#r-sous"].forEach(s => $(s).addEventListener("change", () => { lireFormulaire(); remplirAffixes(); afficherFiltres(); rechercher(); }));
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("#plan").classList.remove("ouvert"); });
 // choisir un type d'affixe l'applique tout de suite (avant, il fallait cliquer « Ajouter » et la recherche enregistree le perdait) ;

@@ -133,7 +133,6 @@ th .res { justify-content: flex-end; }
     </div>
     <div class="outils">
       <a class="theme" href="#" id="b-accueil" title="Mes groupes">⌂ Groupes</a>
-      <a class="theme" href="../">Market ↗</a>
       <button class="theme" id="b-theme">◐ Thème</button>
     </div>
   </header>
@@ -331,8 +330,10 @@ async function route() {
   const m = location.hash.match(/g=([A-Za-z0-9]+)/);
   if (!m) { code = null; G = null; document.title = "Partage Mémorial"; afficherAccueil(); return; }
   if (m[1] !== code) { code = m[1]; G = null; onglet("tableau"); }
+  const c = code;
   try { await charger(); montrer("groupe"); }
   catch (e) {
+    if (code !== c) return; // navigation entre-temps : rien à afficher
     $("#e-texte").innerHTML = `<b>Impossible d'ouvrir ce groupe.</b><br>${esc(e.message)}<br><br><a href="#">Retour à mes groupes</a>`;
     montrer("erreur");
   }
@@ -341,7 +342,11 @@ window.addEventListener("hashchange", route);
 $("#b-accueil").onclick = e => { e.preventDefault(); location.hash = ""; };
 
 async function charger() {
-  G = await rpc("partage_lire_groupe", { p_code: code, p_limite: LIMITE });
+  const c = code;
+  const r = await rpc("partage_lire_groupe", { p_code: c, p_limite: LIMITE });
+  // l'utilisateur a changé de page pendant le chargement : réponse périmée, on l'ignore
+  if (!c || code !== c) throw new Error("périmé");
+  G = r;
   sessions = G.sessions; plusDispo = sessions.length === LIMITE;
   memoriserGroupe();
   document.title = G.groupe.nom + " · Partage Mémorial";
@@ -350,7 +355,9 @@ async function charger() {
 
 // ---------- accueil ----------
 function afficherAccueil() {
-  const l = lire("partage_groupes", []);
+  const brut = lire("partage_groupes", []);
+  const l = brut.filter(g => g && typeof g.code === "string" && /^[A-Za-z0-9]+$/.test(g.code));
+  if (l.length !== brut.length) ecrire("partage_groupes", l); // purge les entrées invalides (ancien bug)
   $("#mes-groupes").innerHTML = l.length
     ? l.map(g => `<a href="#g=${esc(g.code)}"><span>${esc(g.nom)}</span><span class="meta">ouvrir →</span></a>`).join("")
     : `<p class="meta">Aucun groupe pour l'instant.</p>`;

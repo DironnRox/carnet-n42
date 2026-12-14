@@ -1,0 +1,27 @@
+# Empêche la mise en veille du projet Supabase gratuit de Partage Mémorial
+# (pause après ~7 jours sans requête -> la page affichait « Failed to fetch »).
+# Un appel tous les 3 jours suffit. La clé est la clé publishable, déjà publique dans partage/index.html.
+# Le job échoue (et GitHub prévient par e-mail) si la base ne répond pas : il faut alors la restaurer
+# dans le tableau de bord Supabase.
+name: Partage - keepalive Supabase
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appel de la base
+        env:
+          URL: https://qwgmkjpblksugkessfpg.supabase.co
+          CLE: sb_publishable_7s-TvFcSX53ImVZYTRmXnA_1helkURD
+        run: |
+          code=$(curl -s -o reponse.txt -w '%{http_code}' --max-time 60 -X POST \
+            -H "apikey: $CLE" -H "Authorization: Bearer $CLE" -H 'Content-Type: application/json' \
+            -d '{"p_code":"keepalive","p_limite":1}' "$URL/rest/v1/rpc/partage_lire_groupe")
+          echo "HTTP $code"; head -c 300 reponse.txt; echo
+          # 400 « Groupe introuvable » = la base a répondu (attendu) ; 5xx ou 000 = en veille / injoignable
+          if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then echo "::error::Supabase injoignable ($code) : restaurer le projet"; exit 1; fi

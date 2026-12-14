@@ -290,13 +290,20 @@ function toast(msg, mal) {
 }
 
 // ---------- API ----------
+// Serveur injoignable : réseau coupé, ou base Supabase en veille (l'erreur renvoyée n'a pas
+// d'en-têtes CORS, le navigateur ne montre alors que « Failed to fetch »).
+const MSG_INJOIGNABLE = "Serveur injoignable (peut-être en veille) : réessaie dans quelques minutes.";
 async function rpc(fn, params) {
-  const rep = await fetch(`${CONFIG.url}/rest/v1/rpc/${fn}`, {
-    method: "POST",
-    headers: { apikey: CONFIG.cle, Authorization: `Bearer ${CONFIG.cle}`, "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-  const txt = await rep.text();
+  let rep, txt;
+  try {
+    rep = await fetch(`${CONFIG.url}/rest/v1/rpc/${fn}`, {
+      method: "POST",
+      headers: { apikey: CONFIG.cle, Authorization: `Bearer ${CONFIG.cle}`, "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    txt = await rep.text();
+  } catch (e) { throw new Error(MSG_INJOIGNABLE); }
+  if (rep.status >= 500) throw new Error(MSG_INJOIGNABLE + ` (erreur ${rep.status})`);
   if (!rep.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch (e) {} throw new Error(m); }
   return txt ? JSON.parse(txt) : null;
 }
